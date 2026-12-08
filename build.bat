@@ -2,17 +2,10 @@
 REM ==============================================================================
 REM windows-media-session-0.8.0 - Build Script
 REM ==============================================================================
-REM Description: Build script with English compiler output
 REM Usage:       build.bat [release|debug|clean]
 REM ==============================================================================
 
-:: Force English output BEFORE setlocal to ensure it persists to child processes
-set VSLANG=1033
-set PreferredUILang=en-US
-
 setlocal enabledelayedexpansion
-
-chcp 437 >nul
 
 REM ==============================================================================
 REM Configuration
@@ -59,7 +52,6 @@ cmake -B %BUILD_DIR% -S . ^
     -A x64 ^
     -DCMAKE_BUILD_TYPE=%BUILD_TYPE% ^
     -DCMAKE_INSTALL_PREFIX=%INSTALL_PREFIX% ^
-    -DCMAKE_VS_GLOBALS="PreferredUILang=en-US" ^
     -DBUILD_EXAMPLES=ON ^
     -DBUILD_TESTING=OFF > "%LOG%" 2>&1
 
@@ -77,7 +69,7 @@ echo ===========================================================================
 echo CMake Build Phase
 echo ==============================================================================
 cmake --build %BUILD_DIR% --config %BUILD_TYPE% -j %NUMBER_OF_PROCESSORS% ^
-    -- /p:PreferredUILang=en-US /nologo >> "%LOG%" 2>&1
+    -- /nologo >> "%LOG%" 2>&1
 
 if errorlevel 1 (
     echo.
