@@ -50,6 +50,16 @@ std::vector<uint8_t> generateDemoPNG() {
     };
 }
 
+bool reportResult(const char* operation, const ErrorInfo& result) {
+    if (result.isSuccess()) {
+        return true;
+    }
+
+    std::cerr << "❌ " << operation << " failed ("
+              << static_cast<int>(result.code) << "): " << result.message << '\n';
+    return false;
+}
+
 int main() {
     std::cout << "\n";
     std::cout << "╔══════════════════════════════════════════════════════════╗\n";
@@ -73,6 +83,15 @@ int main() {
         DestroyWindow(hwnd);
         return 1;
     }
+
+    const auto checkSetupResult = [&](const char* operation, const ErrorInfo& result) {
+        if (reportResult(operation, result)) {
+            return true;
+        }
+        session.reset();
+        DestroyWindow(hwnd);
+        return false;
+    };
     std::cout << "✅ MediaSession created\n\n";
     
     // =========================================================================
@@ -86,7 +105,9 @@ int main() {
     meta.trackNumber = 11;  // ✨ NEW!
     meta.appMediaId = "queen-bohemian-rhapsody-1975";  // ✨ NEW!
     
-    session->setMetadata(meta);
+    if (!checkSetupResult("setMetadata", session->setMetadata(meta))) {
+        return 1;
+    }
     std::cout << "   ✅ Title: " << meta.title << "\n";
     std::cout << "   ✅ Artist: " << meta.artist << "\n";
     std::cout << "   ✅ Album: " << meta.album << "\n";
@@ -98,21 +119,29 @@ int main() {
     // =========================================================================
     std::cout << "🖼️  [2/8] Setting Album Art...\n";
     auto thumbnailData = generateDemoPNG();
-    session->setThumbnail(thumbnailData.data(), thumbnailData.size());
+    if (!checkSetupResult(
+            "setThumbnail",
+            session->setThumbnail(thumbnailData.data(), thumbnailData.size()))) {
+        return 1;
+    }
     std::cout << "   ✅ Thumbnail set (" << thumbnailData.size() << " bytes)\n\n";
     
     // =========================================================================
     // FEATURE 3: Shuffle Control
     // =========================================================================
     std::cout << "🔀 [3/8] Setting Shuffle Mode...\n";
-    session->setShuffleEnabled(true);  // ✨ NEW!
+    if (!checkSetupResult("setShuffleEnabled", session->setShuffleEnabled(true))) {
+        return 1;
+    }
     std::cout << "   ✨ Shuffle: " << (session->isShuffleEnabled() ? "ON" : "OFF") << " (NEW!)\n\n";
     
     // =========================================================================
     // FEATURE 4: Repeat Mode
     // =========================================================================
     std::cout << "🔁 [4/8] Setting Repeat Mode...\n";
-    session->setRepeatMode(RepeatMode::List);  // ✨ NEW!
+    if (!checkSetupResult("setRepeatMode", session->setRepeatMode(RepeatMode::List))) {
+        return 1;
+    }
     std::cout << "   ✨ Repeat: ";
     switch (session->getRepeatMode()) {
         case RepeatMode::None: std::cout << "OFF"; break;
@@ -127,7 +156,9 @@ int main() {
     std::cout << "⏱️  [5/8] Setting Timeline...\n";
     auto duration = std::chrono::minutes(5) + std::chrono::seconds(55);
     auto position = std::chrono::seconds(90);
-    session->updateTimeline(position, duration);  // ✨ NEW!
+    if (!checkSetupResult("updateTimeline", session->updateTimeline(position, duration))) {
+        return 1;
+    }
     std::cout << "   ✨ Duration: 5:55 (NEW updateTimeline method!)\n";
     std::cout << "   ✨ Position: 1:30 (NEW!)\n\n";
     
@@ -163,11 +194,11 @@ int main() {
                   << (sec%60 < 10 ? "0" : "") << (sec%60) << " (NEW!)\n";
     });
     session->onShuffleChangeRequested([&session](bool enabled) {  // ✨ NEW!
-        session->setShuffleEnabled(enabled);
+        reportResult("setShuffleEnabled (callback)", session->setShuffleEnabled(enabled));
         std::cout << "   🔀 CALLBACK: Shuffle " << (enabled ? "ON" : "OFF") << " (NEW!)\n";
     });
     session->onRepeatModeChangeRequested([&session](RepeatMode mode) {  // ✨ NEW!
-        session->setRepeatMode(mode);
+        reportResult("setRepeatMode (callback)", session->setRepeatMode(mode));
         std::cout << "   🔁 CALLBACK: Repeat mode changed (NEW!)\n";
     });
     
@@ -178,20 +209,29 @@ int main() {
     // FEATURE 7: Playback State
     // =========================================================================
     std::cout << "▶️  [7/8] Starting Playback...\n";
-    session->setPlaybackState(PlaybackState::Playing);
+    if (!checkSetupResult(
+            "setPlaybackState",
+            session->setPlaybackState(PlaybackState::Playing))) {
+        return 1;
+    }
     std::cout << "   ✅ State: PLAYING\n\n";
     
     // =========================================================================
     // FEATURE 8: Enable All Buttons
     // =========================================================================
     std::cout << "🎛️  [8/8] Enabling All Media Buttons...\n";
-    session->setButtonEnabled(MediaButton::Play, true);
-    session->setButtonEnabled(MediaButton::Pause, true);
-    session->setButtonEnabled(MediaButton::Stop, true);
-    session->setButtonEnabled(MediaButton::Next, true);
-    session->setButtonEnabled(MediaButton::Previous, true);
-    session->setButtonEnabled(MediaButton::FastForward, true);
-    session->setButtonEnabled(MediaButton::Rewind, true);
+    for (const auto button : {
+             MediaButton::Play,
+             MediaButton::Pause,
+             MediaButton::Stop,
+             MediaButton::Next,
+             MediaButton::Previous,
+             MediaButton::FastForward,
+             MediaButton::Rewind}) {
+        if (!checkSetupResult("setButtonEnabled", session->setButtonEnabled(button, true))) {
+            return 1;
+        }
+    }
     std::cout << "   ✅ All 7 buttons enabled\n\n";
     
     // =========================================================================
@@ -234,6 +274,7 @@ int main() {
     // =========================================================================
     auto startTime = std::chrono::steady_clock::now();
     int lastSecond = -1;
+    int exitCode = 0;
     
     while (std::chrono::steady_clock::now() - startTime < std::chrono::minutes(3)) {
         // Process Windows messages (for callbacks)
@@ -251,7 +292,12 @@ int main() {
         
         if (currentSecond != lastSecond && currentSecond % 5 == 0) {
             auto newPosition = std::chrono::seconds(90 + currentSecond);
-            session->updateTimeline(newPosition, duration);
+            if (!reportResult(
+                    "updateTimeline",
+                    session->updateTimeline(newPosition, duration))) {
+                exitCode = 1;
+                break;
+            }
             
             int min = (90 + currentSecond) / 60;
             int sec = (90 + currentSecond) % 60;
@@ -263,12 +309,14 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     
-    std::cout << "\n╔══════════════════════════════════════════════════════════╗\n";
-    std::cout << "║  ✅ Demo completed successfully!                        ║\n";
-    std::cout << "║  🌟 ALL 100% FEATURES DEMONSTRATED!                     ║\n";
-    std::cout << "╚══════════════════════════════════════════════════════════╝\n\n";
+    if (exitCode == 0) {
+        std::cout << "\n╔══════════════════════════════════════════════════════════╗\n";
+        std::cout << "║  ✅ Demo completed successfully!                        ║\n";
+        std::cout << "║  🌟 ALL 100% FEATURES DEMONSTRATED!                     ║\n";
+        std::cout << "╚══════════════════════════════════════════════════════════╝\n\n";
+    }
     
     session.reset();
     DestroyWindow(hwnd);
-    return 0;
+    return exitCode;
 }

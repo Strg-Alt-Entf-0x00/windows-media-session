@@ -151,16 +151,16 @@ TEST(playback_state_all_values) {
     ASSERT(session != nullptr);
     
     // Test all states
-    session->setPlaybackState(windows_platform::PlaybackState::Closed);
+    ASSERT(session->setPlaybackState(windows_platform::PlaybackState::Closed).isSuccess());
     ASSERT_EQ(session->getPlaybackState(), windows_platform::PlaybackState::Closed);
     
-    session->setPlaybackState(windows_platform::PlaybackState::Playing);
+    ASSERT(session->setPlaybackState(windows_platform::PlaybackState::Playing).isSuccess());
     ASSERT_EQ(session->getPlaybackState(), windows_platform::PlaybackState::Playing);
     
-    session->setPlaybackState(windows_platform::PlaybackState::Paused);
+    ASSERT(session->setPlaybackState(windows_platform::PlaybackState::Paused).isSuccess());
     ASSERT_EQ(session->getPlaybackState(), windows_platform::PlaybackState::Paused);
     
-    session->setPlaybackState(windows_platform::PlaybackState::Stopped);
+    ASSERT(session->setPlaybackState(windows_platform::PlaybackState::Stopped).isSuccess());
     ASSERT_EQ(session->getPlaybackState(), windows_platform::PlaybackState::Stopped);
     
     DestroyWindow(hwnd);
@@ -208,7 +208,7 @@ TEST(metadata_can_be_cleared) {
     
     windows_platform::Metadata meta{};
     meta.title = "Test Song";
-    session->setMetadata(meta);
+    ASSERT(session->setMetadata(meta).isSuccess());
     
     auto error = session->clearMetadata();
     ASSERT(error.isSuccess());
@@ -448,8 +448,8 @@ TEST(multiple_instances_can_coexist) {
     ASSERT(session2 != nullptr);
     
     // Both should work independently
-    session1->setPlaybackState(windows_platform::PlaybackState::Playing);
-    session2->setPlaybackState(windows_platform::PlaybackState::Paused);
+    ASSERT(session1->setPlaybackState(windows_platform::PlaybackState::Playing).isSuccess());
+    ASSERT(session2->setPlaybackState(windows_platform::PlaybackState::Paused).isSuccess());
     
     ASSERT_EQ(session1->getPlaybackState(), windows_platform::PlaybackState::Playing);
     ASSERT_EQ(session2->getPlaybackState(), windows_platform::PlaybackState::Paused);
