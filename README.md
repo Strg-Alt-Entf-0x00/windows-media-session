@@ -30,14 +30,9 @@ C++20 library for Windows Media Session integration with system-wide media trans
 
 ### Building
 
-```bash
-# Using the provided build script
-build.bat
-
-# Or manually
-mkdir build && cd build
-cmake .. -G "Visual Studio 17 2022" -A x64
-cmake --build . --config Release
+```powershell
+.\build.ps1
+.\build.ps1 -Configuration Debug
 ```
 
 ### Basic Usage
@@ -224,7 +219,7 @@ target_link_libraries(your_media_app PRIVATE windows-media-session)
 | Option | Default | Description |
 |--------|---------|-------------|
 | `BUILD_EXAMPLES` | `OFF` | Build example programs |
-| `BUILD_TESTING` | `OFF` | Build unit tests |
+| `BUILD_TESTING` | `ON` | Build unit tests |
 
 ## Examples
 
@@ -234,12 +229,7 @@ The library includes several example programs:
 - `advanced_player.cpp` - Full-featured implementation
 - `complete_demo.cpp` - Comprehensive feature demonstration
 
-Build examples:
-```bash
-cd build
-cmake -DBUILD_EXAMPLES=ON ..
-cmake --build . --config Release
-```
+The build script compiles the examples and runs the unit test suite.
 
 ## Integration with Windows
 
@@ -278,8 +268,9 @@ windows-media-session-0.8.0/
 │   ├── advanced_player.cpp
 │   └── complete_demo.cpp
 ├── tests/
-├── build.bat
+├── build.ps1
 ├── CMakeLists.txt
+├── CHANGELOG.md
 └── README.md
 ```
 

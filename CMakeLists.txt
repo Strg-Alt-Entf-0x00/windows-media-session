@@ -61,7 +61,6 @@ if(MSVC)
     target_compile_options(windows-media-session PRIVATE
         /W4                 # Warning Level 4
         /WX                 # Warnings as Errors
-        /await              # Enable C++20 Coroutines (required for WinRT)
         /EHsc               # Exception Handling Model
         /utf-8              # UTF-8 Source and Execution Character Sets
     )
@@ -124,7 +123,7 @@ if(BUILD_TESTING)
     
     # Copy to tests output directory
     set_target_properties(unit_tests PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/${CMAKE_CFG_INTDIR}"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
     )
     
     enable_testing()
@@ -151,6 +150,7 @@ install(DIRECTORY include/
 install(FILES
     README.md
     LICENSE
+    CHANGELOG.md
     DESTINATION share/doc/windows-media-session
 )
 
