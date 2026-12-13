@@ -2,7 +2,7 @@
 // windows-media-session-0.8.0 - Advanced Player Example with Album Art
 // ==============================================================================
 // Description: Full-featured example with thumbnail support
-// License:     MIT
+// License:     PolyForm Noncommercial License 1.0.0
 // ==============================================================================
 
 #include <media_session/media_session.h>

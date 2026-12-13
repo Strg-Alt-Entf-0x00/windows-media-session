@@ -2,7 +2,7 @@
 # windows-media-session-0.8.0 - Production-Grade Windows Media Integration
 # ==============================================================================
 # Description: Framework-agnostic C++ library for Windows Media Session
-# License:     MIT
+# License:     PolyForm Noncommercial License 1.0.0
 # Author:      Strg-Alt-Entf-0x00
 # Created:     2026-06-22
 # ==============================================================================

@@ -2,7 +2,7 @@
 // windows-media-session-0.8.0 - Error Handling
 // ==============================================================================
 // Description: ErrorInfo-based error handling (no exceptions in public API)
-// License:     MIT
+// License:     PolyForm Noncommercial License 1.0.0
 // Created:     2026-06-22
 // ==============================================================================
 

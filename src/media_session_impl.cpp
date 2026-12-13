@@ -2,7 +2,7 @@
 // windows-media-session-0.8.0 - PIMPL Implementation
 // ==============================================================================
 // Description: WinRT implementation (hidden from public API)
-// License:     MIT
+// License:     PolyForm Noncommercial License 1.0.0
 // Created:     2026-06-22
 // ==============================================================================
 

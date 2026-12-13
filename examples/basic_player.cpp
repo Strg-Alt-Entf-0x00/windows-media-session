@@ -2,7 +2,7 @@
 // windows-media-session-0.8.0 - Basic Player Example
 // ==============================================================================
 // Description: Simple example demonstrating MediaSession API
-// License:     MIT
+// License:     PolyForm Noncommercial License 1.0.0
 // ==============================================================================
 
 #include <media_session/media_session.h>

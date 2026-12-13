@@ -2,7 +2,7 @@
 // windows-media-session-0.8.0 - COMPLETE 100% FEATURE DEMO
 // ==============================================================================
 // Description: Demonstrates ALL features including new shuffle/repeat/timeline
-// License:     MIT
+// License:     PolyForm Noncommercial License 1.0.0
 // ==============================================================================
 
 #include <media_session/media_session.h>
