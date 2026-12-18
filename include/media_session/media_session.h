@@ -1,42 +1,3 @@
-// ==============================================================================
-// windows-media-session-0.8.0 - Main Public API
-// ==============================================================================
-// Description: Production-grade Windows Media Session integration
-// License:     PolyForm Noncommercial License 1.0.0
-// Created:     2026-06-22
-// ==============================================================================
-// 
-// This library provides framework-agnostic C++20 interface to Windows
-// SystemMediaTransportControls (Lock Screen, Quick Settings, Hardware Keys).
-// 
-// Features:
-//   - Playback state management (Playing, Paused, Stopped)
-//   - Metadata display (Title, Artist, Album)
-//   - Thumbnail support (PNG, JPEG, BMP)
-//   - Timeline/position tracking
-//   - Media button event callbacks
-//   - Exception-free public API (ErrorInfo-based)
-// 
-// Requirements:
-//   - Windows 10 Build 14393+ (Anniversary Update)
-//   - C++20 compiler
-//   - MSVC 2022+ or Clang 14+
-// 
-// Example:
-//   #include <media_session/media_session.h>
-//   
-//   auto session = windows_platform::MediaSession::create(hwnd);
-//   
-//   windows_platform::Metadata meta;
-//   meta.title = "Test Song";
-//   meta.artist = "Test Artist";
-//   session->setMetadata(meta);
-//   
-//   session->onPlay([] { printf("Play pressed\n"); });
-//   session->setPlaybackState(windows_platform::PlaybackState::Playing);
-// 
-// ==============================================================================
-
 #pragma once
 
 #include "error.h"
@@ -57,37 +18,16 @@ namespace windows_platform {
 // MediaSession Class
 // ==============================================================================
 /**
- * @brief Windows Media Session integration
- * 
- * Provides access to Windows SystemMediaTransportControls for displaying
- * playback information in system UI (Lock Screen, Quick Settings, etc.).
- * 
- * Thread Safety:
- *   - All public methods are thread-safe
- *   - Callbacks are invoked on the application thread
- * 
- * Lifecycle:
- *   - Create via factory method: create()
- *   - Automatically cleaned up via RAII (unique_ptr)
- *   - Must keep instance alive while using media controls
- * 
- * Error Handling:
- *   - All methods return ErrorInfo (no exceptions in public API)
- *   - Check error.isSuccess() before proceeding
- * 
- * Example:
- * @code
- *   auto session = MediaSession::create(hwnd);
- *   if (!session) {
- *       fprintf(stderr, "Failed to create MediaSession\n");
- *       return;
- *   }
- *   
- *   auto error = session->setPlaybackState(PlaybackState::Playing);
- *   if (!error.isSuccess()) {
- *       fprintf(stderr, "Error: %s\n", error.message);
- *   }
- * @endcode
+ * @brief Access Windows System Media Transport Controls for a desktop window.
+ *
+ * Create, use, and destroy an instance on the same thread. That thread must
+ * service its Windows Runtime apartment while the session is active. Callbacks
+ * are invoked by the Windows Runtime event handler; this class does not provide
+ * general cross-thread synchronization. If the library initializes WinRT for
+ * a thread, that apartment remains initialized until the thread exits.
+ *
+ * The factory returns nullptr on initialization failure. Operations that can
+ * fail return ErrorInfo; inspect isSuccess() before treating them as successful.
  */
 class MediaSession {
 public:
@@ -97,15 +37,10 @@ public:
     /**
      * @brief Create a new MediaSession instance
      * 
-     * @param hwnd Window handle (HWND) for desktop applications.
-     *             Pass nullptr for UWP apps (uses GetForCurrentView).
+     * @param hwnd Window handle (HWND) for desktop applications. Pass nullptr
+     *             for apps using the current-view WinRT API.
      * 
      * @return std::unique_ptr<MediaSession> on success, nullptr on failure
-     * 
-     * Failure reasons:
-     *   - Unsupported OS version (< Windows 10 Build 14393)
-     *   - SystemMediaTransportControls initialization failed
-     *   - Out of memory
      * 
      * Example:
      * @code
@@ -146,15 +81,7 @@ public:
     /**
      * @brief Enable or disable media controls visibility
      * 
-     * Controls whether the media controls are visible in Windows SMTC 
-     * (Quick Settings, Lock Screen, etc.).
-     * 
-     * BEST PRACTICE:
-     * - Call setEnabled(true) when playback STARTS
-     * - Call setEnabled(false) when playback STOPS
-     * 
-     * This matches behavior of professional apps (Firefox, Spotify, VLC) where
-     * controls only appear when media is actively playing.
+     * Controls whether this session is enabled in Windows media controls.
      * 
      * @param enabled true to show controls, false to hide them
      * @return ErrorInfo (Success or error details)
@@ -188,7 +115,8 @@ public:
      * Updates the track information displayed in Windows media controls.
      * All string pointers must remain valid for the duration of this call.
      * 
-     * @param meta Metadata structure (title required, others optional)
+     * @param meta Metadata structure (title required, others optional). A
+     *             positive duration also initializes the timeline at position 0.
      * @return ErrorInfo (Success or error details)
      * 
      * Example:
@@ -216,13 +144,10 @@ public:
     // Thumbnail Management
     // ==========================================================================
     /**
-     * @brief Set album art / thumbnail
-     * 
-     * Displays album art in Windows media controls (Lock Screen, Quick Settings).
-     * 
-     * Supported formats: PNG, JPEG, BMP
-     * Recommended: PNG 300x300 pixels
-     * Maximum: 1920x1920 pixels
+     * @brief Set an image thumbnail for this media session.
+     *
+     * The input must contain PNG, JPEG, or BMP data. Windows may reject
+     * malformed image data even when its format signature is recognized.
      * 
      * @param data Raw image data (PNG/JPEG/BMP bytes)
      * @param size Size in bytes
@@ -269,18 +194,19 @@ public:
                                            std::chrono::milliseconds duration) noexcept;
     
     /**
-     * @brief Set playback position and duration (deprecated - use updateTimeline)
-     * 
-     * @deprecated Use updateTimeline() instead for proper timeline support
+     * @brief Set playback position and duration.
+     *
+     * @deprecated Use updateTimeline() instead.
      */
     [[nodiscard]] ErrorInfo setPosition(std::chrono::milliseconds position,
                                         std::chrono::milliseconds duration) noexcept;
     
     /**
-     * @brief Enable or disable seekbar
-     * 
-     * Controls whether the timeline is shown in media controls.
-     * When enabled, users can see and interact with the seekbar.
+     * @brief Legacy compatibility method.
+     *
+     * Windows exposes timeline properties but no independent seekbar
+     * visibility switch. This method currently has no effect; use
+     * updateTimeline() to publish timeline data.
      * 
      * @param enable true to show seekbar, false to hide
      * @return ErrorInfo (Success or error details)
@@ -311,10 +237,10 @@ public:
     // Event Callbacks
     // ==========================================================================
     /**
-     * @brief Register callback for Play button press
-     * 
-     * Callback is invoked on application thread when user presses Play
-     * button in media controls or via hardware keys.
+     * @brief Register callback for Play button press.
+     *
+     * The callback runs from the Windows Runtime event handler when the user
+     * presses Play in system media controls or via a hardware key.
      * 
      * @param callback Function to call (can be lambda)
      * 
