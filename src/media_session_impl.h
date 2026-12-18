@@ -26,6 +26,15 @@
 
 namespace windows_platform {
 
+class WinRtApartment final {
+public:
+    WinRtApartment();
+    ~WinRtApartment();
+
+    WinRtApartment(const WinRtApartment&) = delete;
+    WinRtApartment& operator=(const WinRtApartment&) = delete;
+};
+
 // ==============================================================================
 // MediaSession PIMPL Implementation
 // ==============================================================================
@@ -35,9 +44,8 @@ namespace windows_platform {
  * This struct contains all WinRT-specific code, keeping the public API
  * clean and free from WinRT dependencies.
  * 
- * Thread Safety:
- *   - All WinRT calls must be made on UI thread
- *   - Callbacks dispatched via Windows message loop
+ * Use each instance from its owning thread's Windows Runtime apartment.
+ * Event handlers invoke callbacks during WinRT event delivery.
  */
 struct MediaSession::Impl {
     // ==========================================================================
@@ -69,11 +77,11 @@ struct MediaSession::Impl {
     PlaybackState currentPlaybackState_{PlaybackState::Closed};
     bool shuffleEnabled_{false};
     RepeatMode repeatMode_{RepeatMode::None};
-    bool seekbarEnabled_{false};
     
     // ==========================================================================
     // WinRT Members (SystemMediaTransportControls)
     // ==========================================================================
+    WinRtApartment apartment_;
     winrt::Windows::Media::SystemMediaTransportControls controls_{nullptr};
     winrt::Windows::Media::SystemMediaTransportControlsDisplayUpdater updater_{nullptr};
     
@@ -100,7 +108,7 @@ struct MediaSession::Impl {
     std::function<void(RepeatMode)> repeatModeChangeRequestedCallback_;
     
     // ==========================================================================
-    // Window Handle (for message-based callback dispatch)
+    // Window handle associated with desktop media controls
     // ==========================================================================
     HWND hwnd_{nullptr};
     

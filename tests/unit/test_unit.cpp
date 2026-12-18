@@ -1,5 +1,5 @@
 // ==============================================================================
-// windows-media-session-0.8.0 - Unit Tests
+// windows-media-session unit tests
 // ==============================================================================
 // Description: Comprehensive automated test suite
 // ==============================================================================
@@ -12,6 +12,7 @@
 #include <iostream>
 #include <string>
 #include <cstring>
+#include <thread>
 
 // ==============================================================================
 // Test Utilities
@@ -166,6 +167,20 @@ TEST(playback_state_all_values) {
     DestroyWindow(hwnd);
 }
 
+TEST(playback_state_rejects_invalid_values) {
+    HWND hwnd = createTestWindow();
+    auto session = windows_platform::MediaSession::create(hwnd);
+    ASSERT(session != nullptr);
+
+    const auto error = session->setPlaybackState(
+        static_cast<windows_platform::PlaybackState>(99));
+    ASSERT_EQ(error.code, windows_platform::ErrorCode::InvalidParameter);
+    ASSERT_EQ(session->getPlaybackState(), windows_platform::PlaybackState::Closed);
+
+    session.reset();
+    DestroyWindow(hwnd);
+}
+
 // ==============================================================================
 // Metadata Tests
 // ==============================================================================
@@ -198,6 +213,21 @@ TEST(metadata_accepts_valid_data) {
     auto error = session->setMetadata(meta);
     ASSERT(error.isSuccess());
     
+    DestroyWindow(hwnd);
+}
+
+TEST(metadata_rejects_unsupported_duration) {
+    HWND hwnd = createTestWindow();
+    auto session = windows_platform::MediaSession::create(hwnd);
+    ASSERT(session != nullptr);
+
+    windows_platform::Metadata meta{};
+    meta.title = "Test Song";
+    meta.duration = std::chrono::milliseconds::max();
+    const auto error = session->setMetadata(meta);
+    ASSERT_EQ(error.code, windows_platform::ErrorCode::InvalidParameter);
+
+    session.reset();
     DestroyWindow(hwnd);
 }
 
@@ -342,17 +372,41 @@ TEST(position_can_be_set) {
     DestroyWindow(hwnd);
 }
 
-TEST(seekbar_can_be_toggled) {
+TEST(position_rejects_invalid_timeline_values) {
     HWND hwnd = createTestWindow();
     auto session = windows_platform::MediaSession::create(hwnd);
     ASSERT(session != nullptr);
-    
-    auto error = session->enableSeekbar(true);
+
+    auto error = session->updateTimeline(
+        std::chrono::milliseconds(-1),
+        std::chrono::seconds(10));
+    ASSERT_EQ(error.code, windows_platform::ErrorCode::InvalidParameter);
+
+    error = session->updateTimeline(
+        std::chrono::seconds(11),
+        std::chrono::seconds(10));
+    ASSERT_EQ(error.code, windows_platform::ErrorCode::InvalidParameter);
+
+    error = session->updateTimeline(
+        std::chrono::milliseconds(0),
+        std::chrono::milliseconds(-1));
+    ASSERT_EQ(error.code, windows_platform::ErrorCode::InvalidParameter);
+
+    session.reset();
+    DestroyWindow(hwnd);
+}
+
+TEST(deprecated_set_position_updates_timeline) {
+    HWND hwnd = createTestWindow();
+    auto session = windows_platform::MediaSession::create(hwnd);
+    ASSERT(session != nullptr);
+
+    const auto error = session->setPosition(
+        std::chrono::seconds(15),
+        std::chrono::seconds(60));
     ASSERT(error.isSuccess());
-    
-    error = session->enableSeekbar(false);
-    ASSERT(error.isSuccess());
-    
+
+    session.reset();
     DestroyWindow(hwnd);
 }
 
@@ -458,12 +512,33 @@ TEST(multiple_instances_can_coexist) {
     DestroyWindow(hwnd2);
 }
 
+TEST(instances_can_use_distinct_apartment_threads) {
+    bool operationSucceeded = false;
+    std::thread worker([&operationSucceeded] {
+        HWND hwnd = createTestWindow();
+        if (!hwnd) {
+            return;
+        }
+
+        auto session = windows_platform::MediaSession::create(hwnd);
+        if (session) {
+            operationSucceeded = session->setPlaybackState(
+                windows_platform::PlaybackState::Playing).isSuccess();
+        }
+        session.reset();
+        DestroyWindow(hwnd);
+    });
+    worker.join();
+
+    ASSERT(operationSucceeded);
+}
+
 // ==============================================================================
 // Main Test Runner
 // ==============================================================================
 int main() {
     std::cout << "========================================" << std::endl;
-    std::cout << "windows-media-session-0.8.0" << std::endl;
+    std::cout << "windows-media-session unit tests" << std::endl;
     std::cout << "Automated Unit Test Suite" << std::endl;
     std::cout << "========================================" << std::endl;
     
@@ -475,8 +550,10 @@ int main() {
     run_test_playback_state_default_is_closed();
     run_test_playback_state_can_be_set();
     run_test_playback_state_all_values();
+    run_test_playback_state_rejects_invalid_values();
     run_test_metadata_requires_title();
     run_test_metadata_accepts_valid_data();
+    run_test_metadata_rejects_unsupported_duration();
     run_test_metadata_can_be_cleared();
     run_test_thumbnail_rejects_null_data();
     run_test_thumbnail_rejects_zero_size();
@@ -485,11 +562,13 @@ int main() {
     run_test_buttons_can_be_disabled();
     run_test_callbacks_can_be_registered();
     run_test_position_can_be_set();
-    run_test_seekbar_can_be_toggled();
+    run_test_position_rejects_invalid_timeline_values();
+    run_test_deprecated_set_position_updates_timeline();
     run_test_shuffle_can_be_toggled();
     run_test_repeat_mode_can_be_set();
     run_test_full_integration_workflow();
     run_test_multiple_instances_can_coexist();
+    run_test_instances_can_use_distinct_apartment_threads();
     
     // Summary
     std::cout << "========================================" << std::endl;

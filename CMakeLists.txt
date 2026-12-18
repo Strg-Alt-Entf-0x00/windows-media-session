@@ -1,175 +1,154 @@
-# ==============================================================================
-# windows-media-session-0.8.0 - Production-Grade Windows Media Integration
-# ==============================================================================
-# Description: Framework-agnostic C++ library for Windows Media Session
-# License:     PolyForm Noncommercial License 1.0.0
-# Author:      Strg-Alt-Entf-0x00
-# Created:     2026-06-22
-# ==============================================================================
-
 cmake_minimum_required(VERSION 3.20)
-project(windows-media-session VERSION 0.8.0 LANGUAGES CXX)
 
-# ==============================================================================
-# C++20 Standard (MANDATORY)
-# ==============================================================================
+project(windows-media-session
+    VERSION 0.8.0
+    LANGUAGES CXX
+    DESCRIPTION "C++20 library for Windows SystemMediaTransportControls"
+)
+
+if(NOT WIN32)
+    message(FATAL_ERROR "windows-media-session requires Windows.")
+endif()
+
+include(CTest)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# ==============================================================================
-# Build Configuration
-# ==============================================================================
-if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+set(WINDOWS_MEDIA_SESSION_ARCHITECTURE "" CACHE STRING "Target architecture")
+set_property(CACHE WINDOWS_MEDIA_SESSION_ARCHITECTURE PROPERTY STRINGS x86 x64 arm64)
+
+if(NOT WINDOWS_MEDIA_SESSION_ARCHITECTURE)
+    if(CMAKE_VS_PLATFORM_NAME)
+        set(_media_session_architecture "${CMAKE_VS_PLATFORM_NAME}")
+    else()
+        set(_media_session_architecture "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+else()
+    set(_media_session_architecture "${WINDOWS_MEDIA_SESSION_ARCHITECTURE}")
 endif()
 
-message(STATUS "[windows-media-session] Build Type: ${CMAKE_BUILD_TYPE}")
-message(STATUS "[windows-media-session] C++ Standard: C++${CMAKE_CXX_STANDARD}")
+string(TOLOWER "${_media_session_architecture}" _media_session_architecture)
+if(_media_session_architecture STREQUAL "win32" OR
+   _media_session_architecture MATCHES "^(x86|i[3-6]86)$")
+    set(WINDOWS_MEDIA_SESSION_ARCHITECTURE "x86")
+elseif(_media_session_architecture MATCHES "^(x64|amd64|x86_64)$")
+    set(WINDOWS_MEDIA_SESSION_ARCHITECTURE "x64")
+elseif(_media_session_architecture MATCHES "^(arm64|aarch64)$")
+    set(WINDOWS_MEDIA_SESSION_ARCHITECTURE "arm64")
+elseif(WINDOWS_MEDIA_SESSION_ARCHITECTURE)
+    message(FATAL_ERROR
+        "Unsupported architecture '${WINDOWS_MEDIA_SESSION_ARCHITECTURE}'. Set WINDOWS_MEDIA_SESSION_ARCHITECTURE to x86, x64, or arm64.")
+elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(WINDOWS_MEDIA_SESSION_ARCHITECTURE "x64")
+elseif(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(WINDOWS_MEDIA_SESSION_ARCHITECTURE "x86")
+else()
+    message(FATAL_ERROR
+        "Unable to determine target architecture. Set WINDOWS_MEDIA_SESSION_ARCHITECTURE to x86, x64, or arm64.")
+endif()
 
-# ==============================================================================
-# Library Target
-# ==============================================================================
+if(CMAKE_VS_PLATFORM_NAME)
+    string(TOLOWER "${CMAKE_VS_PLATFORM_NAME}" _media_session_vs_platform)
+    if(_media_session_vs_platform STREQUAL "win32")
+        set(_media_session_vs_platform "x86")
+    elseif(_media_session_vs_platform STREQUAL "amd64")
+        set(_media_session_vs_platform "x64")
+    endif()
+    if(NOT _media_session_vs_platform STREQUAL WINDOWS_MEDIA_SESSION_ARCHITECTURE)
+        message(FATAL_ERROR
+            "WINDOWS_MEDIA_SESSION_ARCHITECTURE (${WINDOWS_MEDIA_SESSION_ARCHITECTURE}) does not match the Visual Studio platform (${CMAKE_VS_PLATFORM_NAME}).")
+    endif()
+endif()
+
 add_library(windows-media-session STATIC
-    # Public API Implementation
     src/media_session.cpp
-    
-    # PIMPL Implementation (WinRT)
     src/media_session_impl.cpp
-    
-    # Thumbnail Conversion
     src/thumbnail_converter.cpp
 )
+add_library(windows_media_session::windows_media_session ALIAS windows-media-session)
 
-# ==============================================================================
-# Include Directories
-# ==============================================================================
+target_compile_features(windows-media-session PUBLIC cxx_std_20)
 target_include_directories(windows-media-session
     PUBLIC
-        # For external projects using this library
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     PRIVATE
-        # For internal implementation files
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
-
-# ==============================================================================
-# Compiler Options
-# ==============================================================================
-if(MSVC)
-    target_compile_options(windows-media-session PRIVATE
-        /W4                 # Warning Level 4
-        /WX                 # Warnings as Errors
-        /EHsc               # Exception Handling Model
-        /utf-8              # UTF-8 Source and Execution Character Sets
-    )
-else()
-    # Clang/GCC
-    target_compile_options(windows-media-session PRIVATE
-        -Wall
-        -Wextra
-        -Werror
-        -pedantic
-    )
-endif()
-
-# ==============================================================================
-# Windows SDK & WinRT Dependencies
-# ==============================================================================
-if(WIN32)
-    target_link_libraries(windows-media-session
-        PRIVATE
-            WindowsApp  # UWP/WinRT APIs (SystemMediaTransportControls)
-    )
-else()
-    message(FATAL_ERROR "[windows-media-session] This library requires Windows 10+")
-endif()
-
-# ==============================================================================
-# Library Properties
-# ==============================================================================
+target_link_libraries(windows-media-session PUBLIC WindowsApp)
 set_target_properties(windows-media-session PROPERTIES
-    OUTPUT_NAME "windows-media-session"
-    VERSION ${PROJECT_VERSION}
-    SOVERSION ${PROJECT_VERSION_MAJOR}
+    CXX_EXTENSIONS OFF
+    EXPORT_NAME windows_media_session
+    OUTPUT_NAME windows-media-session
 )
 
-# ==============================================================================
-# Examples (Optional)
-# ==============================================================================
+function(windows_media_session_enable_warnings target)
+    target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /WX /permissive- /Zc:__cplusplus /utf-8)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -pedantic)
+    endif()
+endfunction()
+
+windows_media_session_enable_warnings(windows-media-session)
+
 option(BUILD_EXAMPLES "Build example programs" ON)
 if(BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
 
-# ==============================================================================
-# Tests (Optional)
-# ==============================================================================
-option(BUILD_TESTING "Build unit tests" ON)
 if(BUILD_TESTING)
-    # Create tests directory structure
-    add_executable(unit_tests tests/test_unit.cpp)
-    
-    target_link_libraries(unit_tests
-        PRIVATE
-            windows-media-session
-    )
-    
-    target_include_directories(unit_tests
-        PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}/include
-    )
-    
-    # Copy to tests output directory
-    set_target_properties(unit_tests PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
-    )
-    
-    enable_testing()
-    add_test(NAME UnitTests COMMAND unit_tests)
+    add_subdirectory(tests/unit)
 endif()
 
-# ==============================================================================
-# Installation
-# ==============================================================================
-# Install library
 install(TARGETS windows-media-session
-    ARCHIVE DESTINATION lib
-    LIBRARY DESTINATION lib
-    RUNTIME DESTINATION bin
+    EXPORT windows-media-session-targets
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
 )
-
-# Install public headers
 install(DIRECTORY include/
-    DESTINATION include
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
     FILES_MATCHING PATTERN "*.h"
 )
-
-# Install documentation
-install(FILES
-    README.md
-    LICENSE
-    CHANGELOG.md
-    DESTINATION share/doc/windows-media-session
+install(FILES README.md LICENSE CHANGELOG.md
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/windows-media-session"
 )
 
-# ==============================================================================
-# Summary
-# ==============================================================================
-message(STATUS "")
-message(STATUS "========================================")
-message(STATUS "windows-media-session Configuration")
-message(STATUS "========================================")
-message(STATUS "Version:        ${PROJECT_VERSION}")
-message(STATUS "Build Type:     ${CMAKE_BUILD_TYPE}")
-message(STATUS "C++ Standard:   C++${CMAKE_CXX_STANDARD}")
-if(MSVC)
-    message(STATUS "Compiler:       MSVC ${MSVC_VERSION}")
-else()
-    message(STATUS "Compiler:       ${CMAKE_CXX_COMPILER_ID}")
-endif()
-message(STATUS "Build Examples: ${BUILD_EXAMPLES}")
-message(STATUS "Build Tests:    ${BUILD_TESTING}")
-message(STATUS "========================================")
-message(STATUS "")
+set(package_directory "${CMAKE_INSTALL_LIBDIR}/cmake/windows-media-session")
+install(EXPORT windows-media-session-targets
+    FILE windows-media-session-targets.cmake
+    NAMESPACE windows_media_session::
+    DESTINATION "${package_directory}"
+)
+
+configure_package_config_file(
+    cmake/windows-media-session-config.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/windows-media-session-config.cmake"
+    INSTALL_DESTINATION "${package_directory}"
+)
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/windows-media-session-config-version.cmake"
+    VERSION "${PROJECT_VERSION}"
+    COMPATIBILITY SameMajorVersion
+)
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/windows-media-session-config.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/windows-media-session-config-version.cmake"
+    DESTINATION "${package_directory}"
+)
+
+set(CPACK_GENERATOR ZIP)
+set(CPACK_PACKAGE_NAME "windows-media-session")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_FILE_NAME
+    "windows-media-session-${PROJECT_VERSION}-${WINDOWS_MEDIA_SESSION_ARCHITECTURE}")
+set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+set(CPACK_ARCHIVE_COMPONENT_INSTALL OFF)
+include(CPack)

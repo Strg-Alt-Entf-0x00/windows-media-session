@@ -1,0 +1,6 @@
+add_executable(windows_media_session_unit_tests test_unit.cpp)
+target_link_libraries(windows_media_session_unit_tests
+    PRIVATE windows_media_session::windows_media_session
+)
+windows_media_session_enable_warnings(windows_media_session_unit_tests)
+add_test(NAME WindowsMediaSessionUnitTests COMMAND windows_media_session_unit_tests)

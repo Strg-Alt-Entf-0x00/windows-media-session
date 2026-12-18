@@ -9,9 +9,41 @@
 #include "media_session_impl.h"
 
 #include <winrt/Windows.Foundation.Collections.h>
+#include <combaseapi.h>
 #include <winerror.h>  // For E_FAIL and other HRESULT codes
 
 namespace windows_platform {
+
+namespace {
+
+struct ApartmentUsage {
+    bool initializedByLibrary = false;
+
+    ~ApartmentUsage() {
+        if (initializedByLibrary) {
+            winrt::uninit_apartment();
+        }
+    }
+};
+
+thread_local ApartmentUsage apartmentUsage;
+
+} // namespace
+
+WinRtApartment::WinRtApartment() {
+    APTTYPE apartmentType{};
+    APTTYPEQUALIFIER apartmentQualifier{};
+    const HRESULT apartmentResult =
+        CoGetApartmentType(&apartmentType, &apartmentQualifier);
+    if (apartmentResult == CO_E_NOTINITIALIZED) {
+        winrt::init_apartment();
+        apartmentUsage.initializedByLibrary = true;
+    } else if (FAILED(apartmentResult)) {
+        winrt::check_hresult(apartmentResult);
+    }
+}
+
+WinRtApartment::~WinRtApartment() = default;
 
 // ==============================================================================
 // Constructor & Destructor

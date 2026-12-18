@@ -10,53 +10,9 @@
 #include "media_session_impl.h"
 #include "thumbnail_converter.h"
 
-#include <winrt/base.h>  // For winrt::init_apartment
-#include <iostream>      // For std::cout, std::cerr
-#include <mutex>         // For std::once_flag, std::call_once
-#include <combaseapi.h>  // For CoGetApartmentType
+#include <limits>
 
 namespace windows_platform {
-
-// ==============================================================================
-// WinRT Apartment Initialization (Singleton with proactive COM detection)
-// ==============================================================================
-static bool ensureWinRTInitialized() {
-    static std::once_flag initFlag;
-    static bool initSuccess = false;
-    
-    std::call_once(initFlag, []() {
-        // Check if COM is already initialized
-        APTTYPE aptType;
-        APTTYPEQUALIFIER aptQualifier;
-        HRESULT hr = CoGetApartmentType(&aptType, &aptQualifier);
-        
-        if (hr == CO_E_NOTINITIALIZED) {
-            // COM not yet initialized - we initialize it
-            try {
-                winrt::init_apartment();
-                std::cout << "[MediaSession] WinRT apartment initialized\n";
-                initSuccess = true;
-            } catch (const winrt::hresult_error& e) {
-                std::cerr << "[MediaSession] ERROR: WinRT initialization failed: " 
-                          << e.code() << " - " << winrt::to_string(e.message()) << "\n";
-                initSuccess = false;
-            } catch (const std::exception& e) {
-                std::cerr << "[MediaSession] ERROR: WinRT initialization exception: " << e.what() << "\n";
-                initSuccess = false;
-            }
-        } else if (SUCCEEDED(hr)) {
-            // COM already initialized - perfect, we can use it
-            std::cout << "[MediaSession] Using existing COM apartment\n";
-            initSuccess = true;
-        } else {
-            // Unexpected error checking COM state
-            std::cerr << "[MediaSession] ERROR: Failed to query COM apartment state: " << std::hex << hr << "\n";
-            initSuccess = false;
-        }
-    });
-    
-    return initSuccess;
-}
 
 // ==============================================================================
 // Factory Method
@@ -67,16 +23,7 @@ std::unique_ptr<MediaSession> MediaSession::create(HWND hwnd) {
         // NULL/nullptr is OK (uses UWP GetForCurrentView mode)
         // But if HWND is provided, it must be a valid window
         if (hwnd != NULL && !IsWindow(hwnd)) {
-            std::cerr << "[MediaSession] ERROR: Invalid HWND provided\n";
             return nullptr;  // Invalid HWND provided
-        }
-        
-        std::cout << "[MediaSession] Creating with HWND: " << hwnd << "\n";
-        
-        // Ensure WinRT is initialized (singleton, thread-safe)
-        if (!ensureWinRTInitialized()) {
-            std::cerr << "[MediaSession] ERROR: WinRT initialization failed\n";
-            return nullptr;
         }
         
         // Create MediaSession instance (unique_ptr with private constructor)
@@ -88,20 +35,15 @@ std::unique_ptr<MediaSession> MediaSession::create(HWND hwnd) {
         // Initialize SystemMediaTransportControls
         auto error = session->impl_->initialize();
         if (!error.isSuccess()) {
-            std::cerr << "[MediaSession] ERROR: Initialization failed: " 
-                      << error.message << "\n";
             return nullptr;  // Initialization failed
         }
         
-        std::cout << "[MediaSession] Successfully created\n";
         return session;
     }
-    catch (const std::exception& e) {
-        std::cerr << "[MediaSession] EXCEPTION: " << e.what() << "\n";
+    catch (const std::exception&) {
         return nullptr;  // Allocation or initialization failed
     }
     catch (...) {
-        std::cerr << "[MediaSession] UNKNOWN EXCEPTION\n";
         return nullptr;  // Allocation or initialization failed
     }
 }
@@ -120,15 +62,25 @@ ErrorInfo MediaSession::setPlaybackState(PlaybackState state) noexcept {
     if (!impl_) {
         return {ErrorCode::NotInitialized, "MediaSession not initialized"};
     }
-    
-    // Update internal state
-    impl_->currentPlaybackState_ = state;
-    
-    // Forward to PIMPL: Update WinRT controls
-    return Impl::wrapWinRTCall([this, state]() {
+
+    switch (state) {
+        case PlaybackState::Closed:
+        case PlaybackState::Playing:
+        case PlaybackState::Paused:
+        case PlaybackState::Stopped:
+            break;
+        default:
+            return {ErrorCode::InvalidParameter, "Invalid playback state"};
+    }
+
+    const auto result = Impl::wrapWinRTCall([this, state]() {
         auto winrtState = Impl::toWinRTPlaybackStatus(state);
         impl_->controls_.PlaybackStatus(winrtState);
     });
+    if (result.isSuccess()) {
+        impl_->currentPlaybackState_ = state;
+    }
+    return result;
 }
 
 PlaybackState MediaSession::getPlaybackState() const noexcept {
@@ -173,9 +125,15 @@ ErrorInfo MediaSession::setMetadata(const Metadata& meta) noexcept {
     if (!meta.title || meta.title[0] == '\0') {
         return {ErrorCode::InvalidParameter, "Metadata title is required"};
     }
+    constexpr auto maximumTimelineMilliseconds =
+        std::numeric_limits<std::chrono::milliseconds::rep>::max() / 10000;
+    if (meta.duration.count() < 0 ||
+        meta.duration.count() > maximumTimelineMilliseconds) {
+        return {ErrorCode::InvalidParameter, "Metadata duration is outside the supported range"};
+    }
     
     // Forward to PIMPL: Update WinRT metadata
-    return Impl::wrapWinRTCall([this, &meta]() {
+    const auto result = Impl::wrapWinRTCall([this, &meta]() {
         // Set media type first (required before setting properties)
         impl_->updater_.Type(winrt::Windows::Media::MediaPlaybackType::Music);
         
@@ -199,18 +157,21 @@ ErrorInfo MediaSession::setMetadata(const Metadata& meta) noexcept {
         }
         
         // Set track number (optional)
-        if (meta.trackNumber > 0) {
-            musicProps.TrackNumber(meta.trackNumber);
-        }
+        musicProps.TrackNumber(meta.trackNumber);
         
         // Set app media ID (optional)
-        if (meta.appMediaId && meta.appMediaId[0] != '\0') {
-            impl_->updater_.AppMediaId(winrt::to_hstring(meta.appMediaId));
-        }
+        impl_->updater_.AppMediaId(
+            meta.appMediaId && meta.appMediaId[0] != '\0'
+                ? winrt::to_hstring(meta.appMediaId)
+                : winrt::hstring{});
         
         // Apply changes (this pushes to system UI)
         impl_->updater_.Update();
     });
+    if (!result.isSuccess() || meta.duration.count() == 0) {
+        return result;
+    }
+    return updateTimeline(std::chrono::milliseconds{0}, meta.duration);
 }
 
 ErrorInfo MediaSession::clearMetadata() noexcept {
@@ -223,7 +184,10 @@ ErrorInfo MediaSession::clearMetadata() noexcept {
         auto musicProps = impl_->updater_.MusicProperties();
         musicProps.Title(L"");
         musicProps.Artist(L"");
+        musicProps.AlbumTitle(L"");
         musicProps.AlbumArtist(L"");
+        musicProps.TrackNumber(0);
+        impl_->updater_.AppMediaId(L"");
         impl_->updater_.Update();
     });
 }
@@ -272,33 +236,7 @@ ErrorInfo MediaSession::clearThumbnail() noexcept {
 // ==============================================================================
 ErrorInfo MediaSession::setPosition(std::chrono::milliseconds position,
                                     std::chrono::milliseconds duration) noexcept {
-    if (!impl_) {
-        return {ErrorCode::NotInitialized, "MediaSession not initialized"};
-    }
-    
-    // Forward to PIMPL: Update WinRT timeline
-    return Impl::wrapWinRTCall([this, position, duration]() {
-        auto timelineProps = impl_->updater_.MusicProperties();
-        
-        // Note: SystemMediaTransportControls uses TimeSpan (100-nanosecond units)
-        // std::chrono::milliseconds → Windows::Foundation::TimeSpan
-        winrt::Windows::Foundation::TimeSpan positionTimeSpan{
-            std::chrono::duration_cast<std::chrono::duration<int64_t, std::ratio<1, 10000000>>>(position).count()
-        };
-        
-        winrt::Windows::Foundation::TimeSpan durationTimeSpan{
-            std::chrono::duration_cast<std::chrono::duration<int64_t, std::ratio<1, 10000000>>>(duration).count()
-        };
-        
-        // Update timeline properties (not directly exposed, requires TimelineProperties)
-        // For now, we store duration in MusicProperties - position updates not directly supported
-        // This is a known limitation of SystemMediaTransportControls
-        (void)positionTimeSpan;  // Position updates not supported by API
-        (void)durationTimeSpan;  // Duration not directly settable
-        
-        // Note: Full timeline support requires Windows.Media.Playback.MediaPlayer integration
-        // which is more complex and outside current scope
-    });
+    return updateTimeline(position, duration);
 }
 
 ErrorInfo MediaSession::enableSeekbar(bool enable) noexcept {
@@ -422,6 +360,14 @@ ErrorInfo MediaSession::updateTimeline(std::chrono::milliseconds position,
     if (!impl_) {
         return {ErrorCode::NotInitialized, "MediaSession not initialized"};
     }
+    constexpr auto maximumTimelineMilliseconds =
+        std::numeric_limits<std::chrono::milliseconds::rep>::max() / 10000;
+    if (position.count() < 0 || duration.count() < 0 || position > duration ||
+        position.count() > maximumTimelineMilliseconds ||
+        duration.count() > maximumTimelineMilliseconds) {
+        return {ErrorCode::InvalidParameter,
+            "Timeline values must be non-negative, within the Windows time range, and position cannot exceed duration"};
+    }
     
     // Forward to PIMPL: Update WinRT timeline with SystemMediaTransportControlsTimelineProperties
     return Impl::wrapWinRTCall([this, position, duration]() {
@@ -454,11 +400,13 @@ ErrorInfo MediaSession::setShuffleEnabled(bool enabled) noexcept {
         return {ErrorCode::NotInitialized, "MediaSession not initialized"};
     }
     
-    impl_->shuffleEnabled_ = enabled;
-    
-    return Impl::wrapWinRTCall([this, enabled]() {
+    const auto result = Impl::wrapWinRTCall([this, enabled]() {
         impl_->controls_.ShuffleEnabled(enabled);
     });
+    if (result.isSuccess()) {
+        impl_->shuffleEnabled_ = enabled;
+    }
+    return result;
 }
 
 bool MediaSession::isShuffleEnabled() const noexcept {
@@ -473,12 +421,23 @@ ErrorInfo MediaSession::setRepeatMode(RepeatMode mode) noexcept {
         return {ErrorCode::NotInitialized, "MediaSession not initialized"};
     }
     
-    impl_->repeatMode_ = mode;
-    
-    return Impl::wrapWinRTCall([this, mode]() {
+    switch (mode) {
+        case RepeatMode::None:
+        case RepeatMode::Track:
+        case RepeatMode::List:
+            break;
+        default:
+            return {ErrorCode::InvalidParameter, "Invalid repeat mode"};
+    }
+
+    const auto result = Impl::wrapWinRTCall([this, mode]() {
         auto winrtMode = Impl::toWinRTRepeatMode(mode);
         impl_->controls_.AutoRepeatMode(winrtMode);
     });
+    if (result.isSuccess()) {
+        impl_->repeatMode_ = mode;
+    }
+    return result;
 }
 
 RepeatMode MediaSession::getRepeatMode() const noexcept {
