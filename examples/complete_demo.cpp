@@ -1,7 +1,7 @@
 // ==============================================================================
-// windows-media-session-0.8.0 - COMPLETE 100% FEATURE DEMO
+// windows-media-session API example
 // ==============================================================================
-// Description: Demonstrates ALL features including new shuffle/repeat/timeline
+// Description: Demonstrates metadata, thumbnails, timeline, and control events
 // License:     PolyForm Noncommercial License 1.0.0
 // ==============================================================================
 
@@ -63,7 +63,7 @@ bool reportResult(const char* operation, const ErrorInfo& result) {
 int main() {
     std::cout << "\n";
     std::cout << "╔══════════════════════════════════════════════════════════╗\n";
-    std::cout << "║  Windows Media Session - 100% COMPLETE DEMO! 🌟        ║\n";
+    std::cout << "║  Windows Media Session API example                     ║\n";
     std::cout << "╚══════════════════════════════════════════════════════════╝\n\n";
     
     // Create window
@@ -209,6 +209,9 @@ int main() {
     // FEATURE 7: Playback State
     // =========================================================================
     std::cout << "▶️  [7/8] Starting Playback...\n";
+    if (!checkSetupResult("setEnabled", session->setEnabled(true))) {
+        return 1;
+    }
     if (!checkSetupResult(
             "setPlaybackState",
             session->setPlaybackState(PlaybackState::Playing))) {
@@ -279,7 +282,7 @@ int main() {
     while (std::chrono::steady_clock::now() - startTime < std::chrono::minutes(3)) {
         // Process Windows messages (for callbacks)
         MSG msg;
-        while (PeekMessageA(&msg, hwnd, 0, 0, PM_REMOVE)) {
+        while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&msg);
             DispatchMessageA(&msg);
         }
@@ -312,10 +315,13 @@ int main() {
     if (exitCode == 0) {
         std::cout << "\n╔══════════════════════════════════════════════════════════╗\n";
         std::cout << "║  ✅ Demo completed successfully!                        ║\n";
-        std::cout << "║  🌟 ALL 100% FEATURES DEMONSTRATED!                     ║\n";
+        std::cout << "║  Demo completed.                                        ║\n";
         std::cout << "╚══════════════════════════════════════════════════════════╝\n\n";
     }
     
+    reportResult("setPlaybackState during shutdown",
+        session->setPlaybackState(PlaybackState::Closed));
+    reportResult("setEnabled during shutdown", session->setEnabled(false));
     session.reset();
     DestroyWindow(hwnd);
     return exitCode;

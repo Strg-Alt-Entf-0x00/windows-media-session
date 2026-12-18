@@ -114,6 +114,7 @@ int main() {
     auto error = session->setMetadata(meta);
     if (!error.isSuccess()) {
         std::cerr << "[ERROR] setMetadata failed: " << error.message << "\n";
+        session.reset();
         DestroyWindow(hwnd);
         return 1;
     }
@@ -161,9 +162,17 @@ int main() {
     
     // Set playback state
     std::cout << "[5] Starting playback...\n";
+    error = session->setEnabled(true);
+    if (!error.isSuccess()) {
+        std::cerr << "[ERROR] setEnabled failed: " << error.message << "\n";
+        session.reset();
+        DestroyWindow(hwnd);
+        return 1;
+    }
     error = session->setPlaybackState(windows_platform::PlaybackState::Playing);
     if (!error.isSuccess()) {
         std::cerr << "[ERROR] setPlaybackState failed: " << error.message << "\n";
+        session.reset();
         DestroyWindow(hwnd);
         return 1;
     }
@@ -193,11 +202,12 @@ int main() {
     
     auto startTime = std::chrono::steady_clock::now();
     int lastSecond = -1;
+    int exitCode = 0;
     
     while (std::chrono::steady_clock::now() - startTime < std::chrono::minutes(2)) {
         // Process Windows messages
         MSG msg;
-        while (PeekMessageA(&msg, hwnd, 0, 0, PM_REMOVE)) {
+        while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&msg);
             DispatchMessageA(&msg);
         }
@@ -206,12 +216,21 @@ int main() {
         auto elapsed = std::chrono::steady_clock::now() - startTime;
         int currentSecond = static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count());
         
-        if (currentSecond != lastSecond && currentSecond % 10 == 0) {
-            // Print status every 10 seconds
-            int minutes = currentSecond / 60;
-            int seconds = currentSecond % 60;
-            std::cout << "⏱️  Position: " << minutes << ":" 
-                      << (seconds < 10 ? "0" : "") << seconds << "\n";
+        if (currentSecond != lastSecond) {
+            error = session->updateTimeline(
+                std::chrono::seconds(currentSecond), meta.duration);
+            if (!error.isSuccess()) {
+                std::cerr << "[ERROR] updateTimeline failed: "
+                          << error.message << "\n";
+                exitCode = 1;
+                break;
+            }
+            if (currentSecond % 10 == 0) {
+                const int minutes = currentSecond / 60;
+                const int seconds = currentSecond % 60;
+                std::cout << "⏱️  Position: " << minutes << ":"
+                          << (seconds < 10 ? "0" : "") << seconds << "\n";
+            }
             lastSecond = currentSecond;
         }
         
@@ -219,7 +238,19 @@ int main() {
     }
     
     std::cout << "\n[EXIT] Shutting down...\n";
+    error = session->setPlaybackState(windows_platform::PlaybackState::Closed);
+    if (!error.isSuccess()) {
+        std::cerr << "[ERROR] setPlaybackState failed during shutdown: "
+                  << error.message << "\n";
+        exitCode = 1;
+    }
+    error = session->setEnabled(false);
+    if (!error.isSuccess()) {
+        std::cerr << "[ERROR] setEnabled failed during shutdown: "
+                  << error.message << "\n";
+        exitCode = 1;
+    }
     session.reset();
     DestroyWindow(hwnd);
-    return 0;
+    return exitCode;
 }

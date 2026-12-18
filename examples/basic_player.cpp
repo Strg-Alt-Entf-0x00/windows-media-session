@@ -78,6 +78,7 @@ int main() {
     auto error = session->setMetadata(meta);
     if (!error.isSuccess()) {
         std::cerr << "[ERROR] setMetadata failed: " << error.message << "\n";
+        session.reset();
         DestroyWindow(hwnd);
         return 1;
     }
@@ -106,9 +107,17 @@ int main() {
     
     // Set playback state
     std::cout << "[4] Setting playback state to Playing...\n";
+    error = session->setEnabled(true);
+    if (!error.isSuccess()) {
+        std::cerr << "[ERROR] setEnabled failed: " << error.message << "\n";
+        session.reset();
+        DestroyWindow(hwnd);
+        return 1;
+    }
     error = session->setPlaybackState(windows_platform::PlaybackState::Playing);
     if (!error.isSuccess()) {
         std::cerr << "[ERROR] setPlaybackState failed: " << error.message << "\n";
+        session.reset();
         DestroyWindow(hwnd);
         return 1;
     }
@@ -128,7 +137,7 @@ int main() {
     auto startTime = std::chrono::steady_clock::now();
     while (std::chrono::steady_clock::now() - startTime < std::chrono::minutes(5)) {
         // Process Windows messages (required for callbacks)
-        while (PeekMessageA(&msg, hwnd, 0, 0, PM_REMOVE)) {
+        while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&msg);
             DispatchMessageA(&msg);
         }
@@ -137,6 +146,16 @@ int main() {
     }
     
     std::cout << "\n[EXIT] Shutting down MediaSession...\n";
+    error = session->setPlaybackState(windows_platform::PlaybackState::Closed);
+    if (!error.isSuccess()) {
+        std::cerr << "[ERROR] setPlaybackState failed during shutdown: "
+                  << error.message << "\n";
+    }
+    error = session->setEnabled(false);
+    if (!error.isSuccess()) {
+        std::cerr << "[ERROR] setEnabled failed during shutdown: "
+                  << error.message << "\n";
+    }
     session.reset();  // Destroy session before window
     DestroyWindow(hwnd);
     return 0;
