@@ -103,7 +103,7 @@ if(BUILD_EXAMPLES)
 endif()
 
 if(BUILD_TESTING)
-    add_subdirectory(tests/unit)
+    add_subdirectory(tests)
 endif()
 
 install(TARGETS windows-media-session

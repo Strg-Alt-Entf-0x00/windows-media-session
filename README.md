@@ -25,27 +25,10 @@ Supported architectures are `x86`, `x64`, and `arm64`. For example:
 .\build.ps1 -Configuration Release -Architecture arm64
 ```
 
-Build and installation outputs are separated by configuration and architecture:
-
-```text
-.builds\Release-x64\
-.dist\Release-x64\
-```
-
 The script configures and builds the library and examples, runs automated tests
 when the target can run on the host, installs the CMake package, builds and
 tests a separate installed-package consumer, and creates a ZIP archive. The
 interactive examples are built but are not run by CTest.
-
-To configure directly with CMake, specify a matching Visual Studio platform
-and architecture:
-
-```powershell
-cmake -S . -B .builds\Release-x64 -G "Visual Studio 17 2022" -A x64 `
-  -DWINDOWS_MEDIA_SESSION_ARCHITECTURE=x64
-cmake --build .builds\Release-x64 --config Release
-ctest --test-dir .builds\Release-x64 -C Release --output-on-failure
-```
 
 `BUILD_EXAMPLES` controls example targets. The standard `BUILD_TESTING` option
 controls automated tests.
