@@ -1,5 +1,10 @@
 # windows-media-session
 
+[![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](https://github.com/Strg-Alt-Entf-0x00/windows-media-session)
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue.svg)](LICENSE)
+[![CI](https://github.com/Strg-Alt-Entf-0x00/windows-media-session/actions/workflows/ci.yml/badge.svg)](https://github.com/Strg-Alt-Entf-0x00/windows-media-session/actions/workflows/ci.yml)
+[![C++](https://img.shields.io/badge/C++-20-orange.svg)](https://isocpp.org/)
+
 A C++20 library for updating Windows System Media Transport Controls (SMTC)
 from a desktop application. It exposes playback status, media metadata,
 thumbnails, timeline updates, button availability, and callbacks for system
